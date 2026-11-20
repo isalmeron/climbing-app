@@ -1,6 +1,7 @@
 import { Badge, Button, Card, Divider, Group, Paper, Stack, Text, Title } from "@mantine/core";
 import { and, eq, isNull } from "drizzle-orm";
 import { createInviteLinkForm } from "@/actions/invite";
+import { AthleteAssignForm } from "@/app/(coach)/coach/(guarded)/plans/_components/athlete-assign-form";
 import { LinkButton } from "@/components/link-button";
 import { db } from "@/db";
 import { athleteCoach, planAssignments, trainingPlans, users } from "@/db/schema";
@@ -17,6 +18,7 @@ export default async function CoachHome() {
       firstName: users.firstName,
       lastName: users.lastName,
       email: users.email,
+      planId: trainingPlans.id,
       planName: trainingPlans.name,
     })
     .from(athleteCoach)
@@ -32,6 +34,8 @@ export default async function CoachHome() {
     .select()
     .from(trainingPlans)
     .where(and(eq(trainingPlans.coachId, coach.id), isNull(trainingPlans.archivedAt)));
+
+  const planOptions = plans.map((plan) => ({ id: plan.id, name: plan.name }));
 
   return (
     <Stack gap="lg">
@@ -57,7 +61,7 @@ export default async function CoachHome() {
         <Text c="dimmed">Todavía no tienes deportistas.</Text>
       ) : (
         <Stack gap="sm">
-          {athletes.map((athlete) => (
+          {athletes.map((athlete, index) => (
             <Card key={athlete.id} withBorder radius="md" padding="md">
               <Stack gap={4}>
                 <Text fw={600}>{displayName(athlete)}</Text>
@@ -71,6 +75,12 @@ export default async function CoachHome() {
                     Sin plan asignado
                   </Badge>
                 )}
+                <AthleteAssignForm
+                  athleteId={athlete.id}
+                  plans={planOptions}
+                  currentPlanId={athlete.planId}
+                  mountNotifications={index === 0}
+                />
               </Stack>
             </Card>
           ))}
@@ -86,6 +96,9 @@ export default async function CoachHome() {
         <Text size="sm" c="dimmed">
           {plans.length} activos
         </Text>
+        <LinkButton href="/coach/plans" variant="light" size="compact-sm">
+          Gestionar planes
+        </LinkButton>
       </Group>
 
       {plans.length === 0 ? (

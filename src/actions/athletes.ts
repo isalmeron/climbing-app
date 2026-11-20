@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { athleteCoach, planAssignments, trainingPlans } from "@/db/schema";
-import { canTransferAthlete } from "@/lib/permissions";
+import { canAssignPlan, canTransferAthlete } from "@/lib/permissions";
 import { requireRoleAction } from "@/lib/session";
 
 /** Linking a plan archives the athlete's previous one — history is kept. */
@@ -14,11 +14,10 @@ export async function assignPlan(athleteId: string, planId: string): Promise<voi
 
   const [plan] = await db.select().from(trainingPlans).where(eq(trainingPlans.id, planId));
   if (!plan) throw new Error("El plan no existe");
-  if (coach.role === "coach" && plan.coachId !== coach.id) throw new Error("No autorizado");
 
   const [link] = await db.select().from(athleteCoach).where(eq(athleteCoach.athleteId, athleteId));
 
-  if (coach.role === "coach" && link?.coachId !== coach.id) throw new Error("No autorizado");
+  if (!canAssignPlan(plan, { coachId: link?.coachId ?? null }, coach)) throw new Error("No autorizado");
 
   await db.transaction(async (tx) => {
     await tx
@@ -33,7 +32,7 @@ export async function assignPlan(athleteId: string, planId: string): Promise<voi
     });
   });
 
-  revalidatePath("/coach/athletes");
+  revalidatePath("/coach");
   revalidatePath("/athlete");
 }
 
