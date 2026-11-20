@@ -64,7 +64,14 @@ export default async function CoachHome() {
           {athletes.map((athlete, index) => (
             <Card key={athlete.id} withBorder radius="md" padding="md">
               <Stack gap={4}>
-                <Text fw={600}>{displayName(athlete)}</Text>
+                <Text
+                  fw={600}
+                  component="a"
+                  href={`/coach/athletes/${athlete.id}`}
+                  style={{ color: "inherit", textDecoration: "none" }}
+                >
+                  {displayName(athlete)}
+                </Text>
                 <Text size="sm" c="dimmed">
                   {athlete.email}
                 </Text>

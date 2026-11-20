@@ -1,8 +1,8 @@
+import { AppShell, AppShellHeader, AppShellMain, Button, Container, Group, Text } from "@mantine/core";
 import { logout } from "@/actions/auth";
 import { LinkButton } from "@/components/link-button";
 import { displayName } from "@/lib/name";
 import { requireRole } from "@/lib/session";
-import { AppShell, AppShellHeader, AppShellMain, Button, Container, Group, Text } from "@mantine/core";
 
 export default async function CoachLayout({ children }: { children: React.ReactNode }) {
   const coach = await requireRole("coach");
@@ -24,6 +24,9 @@ export default async function CoachLayout({ children }: { children: React.ReactN
               </LinkButton>
               <LinkButton href="/coach/plans" variant="subtle" size="compact-sm">
                 Planes
+              </LinkButton>
+              <LinkButton href="/coach/exercises" variant="subtle" size="compact-sm">
+                Ejercicios
               </LinkButton>
               <form action={logout}>
                 <Button type="submit" variant="subtle" size="compact-sm" color="gray">
