@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  canAssignPlan,
   canCompleteSession,
   canDeactivateUser,
   canDeletePlan,
@@ -51,6 +52,32 @@ describe("plans and assignments", () => {
 
   it("allows deletion of a plan nobody is assigned to", () => {
     expect(canDeletePlan(plan, 0, coach)).toBe(true);
+  });
+
+  it("lets the owning coach assign to a linked athlete", () => {
+    const linkedAthlete = { coachId: coach.id };
+    expect(canAssignPlan(plan, linkedAthlete, coach)).toBe(true);
+  });
+
+  it("lets the admin assign any plan to any athlete", () => {
+    expect(canAssignPlan(plan, { coachId: null }, admin)).toBe(true);
+    expect(canAssignPlan({ coachId: otherCoach.id }, { coachId: coach.id }, admin)).toBe(true);
+  });
+
+  it("blocks assigning a plan that is not the coach's", () => {
+    expect(canAssignPlan({ coachId: otherCoach.id }, { coachId: coach.id }, coach)).toBe(false);
+  });
+
+  it("blocks assigning to an athlete not linked to the coach", () => {
+    expect(canAssignPlan(plan, { coachId: otherCoach.id }, coach)).toBe(false);
+  });
+
+  it("blocks assigning to an athlete with no coach link", () => {
+    expect(canAssignPlan(plan, { coachId: null }, coach)).toBe(false);
+  });
+
+  it("never lets an athlete assign plans", () => {
+    expect(canAssignPlan(plan, { coachId: athlete.id }, athlete)).toBe(false);
   });
 });
 

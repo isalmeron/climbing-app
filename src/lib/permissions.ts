@@ -43,6 +43,17 @@ export function canDeletePlan(
   return canManagePlan(plan, actor) && activeAssignments === 0;
 }
 
+/** Assigning a plan requires owning the plan and the athlete being linked to the coach. */
+export function canAssignPlan(
+  plan: { coachId: string },
+  athlete: { coachId: string | null },
+  actor: { id: string; role: Role },
+): boolean {
+  return (
+    actor.role === "admin" || (actor.role === "coach" && plan.coachId === actor.id && athlete.coachId === actor.id)
+  );
+}
+
 /** Athletes see only their own coach's plans; the admin sees all. */
 export function canViewAthlete(
   athlete: { id: string; coachId: string | null },
