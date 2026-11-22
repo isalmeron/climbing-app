@@ -1,6 +1,7 @@
 import { Badge, Button, Card, Divider, Group, Paper, Stack, Text, Title } from "@mantine/core";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, ne } from "drizzle-orm";
 import { createInviteLinkForm } from "@/actions/invite";
+import { TransferAthleteModal } from "@/app/(coach)/coach/(guarded)/_components/transfer-athlete-modal";
 import { AthleteAssignForm } from "@/app/(coach)/coach/(guarded)/plans/_components/athlete-assign-form";
 import { LinkButton } from "@/components/link-button";
 import { db } from "@/db";
@@ -36,6 +37,20 @@ export default async function CoachHome() {
     .where(and(eq(trainingPlans.coachId, coach.id), isNull(trainingPlans.archivedAt)));
 
   const planOptions = plans.map((plan) => ({ id: plan.id, name: plan.name }));
+
+  const otherCoaches = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      firstName: users.firstName,
+      lastName: users.lastName,
+      name: users.name,
+    })
+    .from(users)
+    .where(and(eq(users.role, "coach"), isNull(users.deactivatedAt), ne(users.id, coach.id)))
+    .orderBy(asc(users.createdAt));
+
+  const coachOptions = otherCoaches.map((other) => ({ id: other.id, label: displayName(other) }));
 
   return (
     <Stack gap="lg">
@@ -87,6 +102,11 @@ export default async function CoachHome() {
                   plans={planOptions}
                   currentPlanId={athlete.planId}
                   mountNotifications={index === 0}
+                />
+                <TransferAthleteModal
+                  athleteId={athlete.id}
+                  athleteName={displayName(athlete)}
+                  coaches={coachOptions}
                 />
               </Stack>
             </Card>
