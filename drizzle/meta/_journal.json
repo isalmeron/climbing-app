@@ -15,6 +15,13 @@
       "when": 1793850052472,
       "tag": "0001_bent_saracen",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798493964193,
+      "tag": "0002_white_marvel_boy",
+      "breakpoints": true
     }
   ]
 }

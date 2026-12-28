@@ -98,6 +98,21 @@ export const coachSetupTokens = pgTable(
   (t) => [index("coach_setup_tokens_user_idx").on(t.userId)],
 );
 
+/** Single-use, 60-minute password reset token; requests are rate-limited. */
+export const passwordResetTokens = pgTable(
+  "password_reset_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    token: text("token").notNull().unique(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+  },
+  (t) => [index("password_reset_tokens_user_idx").on(t.userId)],
+);
+
 /* ------------------------------------------------------------------ */
 /* Athlete profile and coach link                                      */
 /* ------------------------------------------------------------------ */
@@ -312,3 +327,4 @@ export type TrainingPlan = typeof trainingPlans.$inferSelect;
 export type PlanAssignment = typeof planAssignments.$inferSelect;
 export type Tag = typeof tags.$inferSelect;
 export type Log = typeof logs.$inferSelect;
+export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;

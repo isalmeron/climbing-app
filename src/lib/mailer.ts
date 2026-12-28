@@ -65,3 +65,13 @@ ${setupUrl}
 
 El enlace solo puede usarse una vez.`;
 }
+
+export function passwordResetEmail(resetUrl: string): Mail["text"] {
+  return `Alguien ha solicitado restablecer tu contraseña.
+
+Define una nueva aquí:
+
+${resetUrl}
+
+Si no fuiste tú, ignora este mensaje.`;
+}
