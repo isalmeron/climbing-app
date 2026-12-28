@@ -1,7 +1,7 @@
-import { Button, Container, Divider, Paper, Stack, Text, Title } from "@mantine/core";
-import { redirect } from "next/navigation";
 import { loginWithFacebook, loginWithGoogle } from "@/actions/auth";
 import { currentUser } from "@/lib/session";
+import { Anchor, Button, Container, Divider, Paper, Stack, Text, Title } from "@mantine/core";
+import { redirect } from "next/navigation";
 import { CredentialsForm } from "./credentials-form";
 
 export default async function LoginPage() {
@@ -23,6 +23,10 @@ export default async function LoginPage() {
         <Paper withBorder p="md" radius="md">
           <CredentialsForm />
         </Paper>
+
+        <Anchor href="/forgot-password" c="dimmed" ta="center">
+          ¿Olvidaste tu contraseña?
+        </Anchor>
 
         <Divider label="o continúa con" labelPosition="center" />
 
