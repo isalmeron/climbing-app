@@ -1,8 +1,8 @@
-import { AppShell, AppShellHeader, AppShellMain, Button, Container, Group, Text } from "@mantine/core";
 import { logout } from "@/actions/auth";
 import { LinkButton } from "@/components/link-button";
 import { displayName } from "@/lib/name";
 import { requireRole } from "@/lib/session";
+import { AppShell, AppShellHeader, AppShellMain, Button, Container, Group, Text } from "@mantine/core";
 
 export default async function AthleteLayout({ children }: { children: React.ReactNode }) {
   const athlete = await requireRole("athlete");
@@ -16,6 +16,12 @@ export default async function AthleteLayout({ children }: { children: React.Reac
               {displayName(athlete)}
             </Text>
             <Group gap="xs" wrap="nowrap">
+              <LinkButton href="/athlete" variant="subtle" size="compact-sm">
+                Inicio
+              </LinkButton>
+              <LinkButton href="/athlete/history" variant="subtle" size="compact-sm">
+                Historial
+              </LinkButton>
               <LinkButton href="/athlete/profile" variant="subtle" size="compact-sm">
                 Perfil
               </LinkButton>

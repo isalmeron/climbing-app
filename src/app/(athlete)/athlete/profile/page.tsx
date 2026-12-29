@@ -11,6 +11,7 @@ export default async function ProfilePage() {
   const [row] = await db
     .select({
       name: users.name,
+      firstName: users.firstName,
       birthdate: athleteProfiles.birthdate,
       weightKg: athleteProfiles.weightKg,
       heightCm: athleteProfiles.heightCm,
@@ -30,7 +31,7 @@ export default async function ProfilePage() {
       <Paper withBorder p="md" radius="md">
         <form action={updateProfile}>
           <Stack gap="sm">
-            <TextInput name="name" label="Nombre" defaultValue={row?.name ?? ""} required size="md" />
+            <TextInput name="name" label="Nombre" defaultValue={row?.name ?? row?.firstName ?? ""} required size="md" />
             <TextInput
               name="birthdate"
               label="Fecha de nacimiento"
