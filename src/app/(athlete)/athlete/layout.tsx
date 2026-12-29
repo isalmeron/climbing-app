@@ -16,6 +16,12 @@ export default async function AthleteLayout({ children }: { children: React.Reac
               {displayName(athlete)}
             </Text>
             <Group gap="xs" wrap="nowrap">
+              <LinkButton href="/athlete" variant="subtle" size="compact-sm">
+                Inicio
+              </LinkButton>
+              <LinkButton href="/athlete/history" variant="subtle" size="compact-sm">
+                Historial
+              </LinkButton>
               <LinkButton href="/athlete/profile" variant="subtle" size="compact-sm">
                 Perfil
               </LinkButton>
