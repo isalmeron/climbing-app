@@ -13,12 +13,14 @@ an athlete without an assigned plan has no use for it.
   single-use **Invite Link**; an athlete signing up through it is linked to that
   trainer. Admin accounts are bootstrapped outside the app.
 - **Planning**: the trainer composes a **Training Plan** ("routine") from the
-  global exercise catalog — weeks → ordered sessions → exercises with reps ×
-  sets — and links it to an athlete (**Assignment**, one active at a time).
-  Plans are edited live; replaced plans are archived, never deleted.
+  global exercise catalog — ordered **Blocks**, each a group of sessions that
+  repeats for a set number of weeks → sessions → exercises with reps × sets —
+  and links it to an athlete (**Assignment**, one active at a time). Plans are
+  edited live; replaced plans, and removed blocks or sessions, are archived,
+  never deleted, and the athlete's logs stay with them (ADR 0006).
 - **Executing**: the athlete picks a session from their plan and marks it
-  complete (**Completion** — the only recorded state). Adherence per week is
-  the trainer's review signal.
+  complete for that week (**Completion** — the only recorded state). Adherence
+  per week is the trainer's review signal.
 - **Catalog growth**: trainers propose exercises as **Drafts**; the admin
   reviews, edits, and accepts them into the global, never-deleted catalog.
 - **Movement**: trainers can **Transfer** athletes between them; the athlete
