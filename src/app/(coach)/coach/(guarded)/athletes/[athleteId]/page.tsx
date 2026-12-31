@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { LinkButton } from "@/components/link-button";
 import { db } from "@/db";
-import { athleteCoach, logs, planAssignments, planWeeks, trainingPlans, trainingSessions, users } from "@/db/schema";
+import { athleteCoach, logs, planAssignments, planBlocks, trainingPlans, trainingSessions, users } from "@/db/schema";
 import { adherenceRate, isWeekComplete } from "@/lib/assignment";
 import { displayName } from "@/lib/name";
 import { requireRole } from "@/lib/session";
@@ -60,16 +60,16 @@ export default async function AthleteDetailPage({ params }: { params: Promise<{ 
 
   const weeks = await db
     .select()
-    .from(planWeeks)
-    .where(eq(planWeeks.planId, assignment.planId))
-    .orderBy(asc(planWeeks.position));
+    .from(planBlocks)
+    .where(eq(planBlocks.planId, assignment.planId))
+    .orderBy(asc(planBlocks.position));
 
-  const weekIds = weeks.map((week) => week.id);
-  const sessions = weekIds.length
+  const blockIds = weeks.map((week) => week.id);
+  const sessions = blockIds.length
     ? await db
-        .select({ id: trainingSessions.id, weekId: trainingSessions.weekId, name: trainingSessions.name })
+        .select({ id: trainingSessions.id, blockId: trainingSessions.blockId, name: trainingSessions.name })
         .from(trainingSessions)
-        .where(inArray(trainingSessions.weekId, weekIds))
+        .where(inArray(trainingSessions.blockId, blockIds))
         .orderBy(asc(trainingSessions.position))
     : [];
 
@@ -95,7 +95,7 @@ export default async function AthleteDetailPage({ params }: { params: Promise<{ 
       </Text>
 
       {weeks.map((week, index) => {
-        const weekSessions = sessions.filter((session) => session.weekId === week.id);
+        const weekSessions = sessions.filter((session) => session.blockId === week.id);
         const completed = weekSessions.filter((session) => completedSessionIds.has(session.id)).length;
         const rate = adherenceRate(weekSessions.length, completed);
         const complete = isWeekComplete(weekSessions.length, completed);

@@ -1,9 +1,9 @@
 import { Paper, Stack, Text, Title } from "@mantine/core";
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { LinkButton } from "@/components/link-button";
 import { db } from "@/db";
-import { exercises, planWeeks, sessionExercises, trainingPlans, trainingSessions } from "@/db/schema";
+import { exercises, planBlocks, sessionExercises, trainingPlans, trainingSessions } from "@/db/schema";
 import { requireRole } from "@/lib/session";
 import { PlanEditor } from "./_components/plan-editor";
 import type { SessionItem, WeekItem } from "./_components/types";
@@ -18,19 +18,23 @@ export default async function PlanEditorPage({ params }: { params: Promise<{ pla
   const [plan] = await db.select().from(trainingPlans).where(eq(trainingPlans.id, planId));
   if (!plan || plan.coachId !== coach.id) notFound();
 
-  const weeks = await db.select().from(planWeeks).where(eq(planWeeks.planId, planId)).orderBy(asc(planWeeks.position));
+  const weeks = await db
+    .select()
+    .from(planBlocks)
+    .where(and(eq(planBlocks.planId, planId), isNull(planBlocks.archivedAt)))
+    .orderBy(asc(planBlocks.position));
 
-  const weekIds = weeks.map((week) => week.id);
-  const sessions = weekIds.length
+  const blockIds = weeks.map((week) => week.id);
+  const sessions = blockIds.length
     ? await db
         .select({
           id: trainingSessions.id,
-          weekId: trainingSessions.weekId,
+          blockId: trainingSessions.blockId,
           position: trainingSessions.position,
           name: trainingSessions.name,
         })
         .from(trainingSessions)
-        .where(inArray(trainingSessions.weekId, weekIds))
+        .where(and(inArray(trainingSessions.blockId, blockIds), isNull(trainingSessions.archivedAt)))
         .orderBy(asc(trainingSessions.position))
     : [];
 
@@ -60,7 +64,7 @@ export default async function PlanEditorPage({ params }: { params: Promise<{ pla
 
   const weekItems: WeekItem[] = weeks.map((week) => {
     const weekSessions: SessionItem[] = sessions
-      .filter((session) => session.weekId === week.id)
+      .filter((session) => session.blockId === week.id)
       .map((session) => ({
         id: session.id,
         position: session.position,

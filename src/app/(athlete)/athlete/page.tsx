@@ -2,7 +2,7 @@ import { Badge, Button, Card, Group, Progress, Stack, Text, Title } from "@manti
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { completeSession } from "@/actions/logs";
 import { db } from "@/db";
-import { logs, planAssignments, planWeeks, trainingPlans, trainingSessions } from "@/db/schema";
+import { logs, planAssignments, planBlocks, trainingPlans, trainingSessions } from "@/db/schema";
 import { requireRole } from "@/lib/session";
 
 export default async function AthleteHome() {
@@ -28,9 +28,9 @@ export default async function AthleteHome() {
 
   const weeks = await db
     .select()
-    .from(planWeeks)
-    .where(eq(planWeeks.planId, assignment.planId))
-    .orderBy(asc(planWeeks.position));
+    .from(planBlocks)
+    .where(and(eq(planBlocks.planId, assignment.planId), isNull(planBlocks.archivedAt)))
+    .orderBy(asc(planBlocks.position));
 
   const sessions =
     weeks.length > 0
@@ -38,9 +38,12 @@ export default async function AthleteHome() {
           .select()
           .from(trainingSessions)
           .where(
-            inArray(
-              trainingSessions.weekId,
-              weeks.map((w) => w.id),
+            and(
+              inArray(
+                trainingSessions.blockId,
+                weeks.map((w) => w.id),
+              ),
+              isNull(trainingSessions.archivedAt),
             ),
           )
           .orderBy(asc(trainingSessions.position))
@@ -61,7 +64,7 @@ export default async function AthleteHome() {
       </Stack>
 
       {weeks.map((week) => {
-        const weekSessions = sessions.filter((s) => s.weekId === week.id);
+        const weekSessions = sessions.filter((s) => s.blockId === week.id);
         const weekDone = weekSessions.filter((s) => done.has(s.id)).length;
         const pct = weekSessions.length ? (weekDone / weekSessions.length) * 100 : 0;
 
@@ -89,7 +92,7 @@ export default async function AthleteHome() {
                     {isDone ? (
                       <Badge color="teal">Hecha</Badge>
                     ) : (
-                      <form action={completeSession.bind(null, session.id)}>
+                      <form action={completeSession.bind(null, session.id, week.id, 1)}>
                         <Button type="submit" size="compact-md">
                           Marcar completada
                         </Button>

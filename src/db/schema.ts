@@ -229,8 +229,13 @@ export const trainingPlans = pgTable(
   (t) => [index("training_plans_coach_idx").on(t.coachId)],
 );
 
-export const planWeeks = pgTable(
-  "plan_weeks",
+/**
+ * A block repeats for `repetition_count` weeks. Archiving keeps its logs
+ * (ADR 0006). Position is unique among active blocks only: an archived block
+ * frees its position.
+ */
+export const planBlocks = pgTable(
+  "plan_blocks",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     planId: uuid("plan_id")
@@ -238,21 +243,27 @@ export const planWeeks = pgTable(
       .references(() => trainingPlans.id, { onDelete: "cascade" }),
     position: integer("position").notNull(),
     name: text("name"),
+    repetitionCount: integer("repetition_count").notNull().default(4),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
   },
-  (t) => [unique("plan_weeks_plan_position_uq").on(t.planId, t.position)],
+  (t) => [uniqueIndex("plan_blocks_plan_position_uq").on(t.planId, t.position).where(sql`${t.archivedAt} is null`)],
 );
 
+/** Archived sessions keep their logs; position is unique among active sessions only. */
 export const trainingSessions = pgTable(
   "training_sessions",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    weekId: uuid("week_id")
+    blockId: uuid("block_id")
       .notNull()
-      .references(() => planWeeks.id, { onDelete: "cascade" }),
+      .references(() => planBlocks.id, { onDelete: "cascade" }),
     position: integer("position").notNull(),
     name: text("name"),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
   },
-  (t) => [unique("training_sessions_week_position_uq").on(t.weekId, t.position)],
+  (t) => [
+    uniqueIndex("training_sessions_block_position_uq").on(t.blockId, t.position).where(sql`${t.archivedAt} is null`),
+  ],
 );
 
 /** Reps and sets live here — per plan, never on the exercise itself. */
@@ -300,7 +311,11 @@ export const planAssignments = pgTable(
   ],
 );
 
-/** Completion marker only (ADR 0002). One per planned session per athlete. */
+/**
+ * Completion marker only (ADR 0002). One per session, per week of its block,
+ * per athlete. `week_number` is block-relative, so reordering blocks does not
+ * move logs.
+ */
 export const logs = pgTable(
   "logs",
   {
@@ -311,9 +326,15 @@ export const logs = pgTable(
     athleteId: uuid("athlete_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    blockId: uuid("block_id")
+      .notNull()
+      .references(() => planBlocks.id, { onDelete: "cascade" }),
+    weekNumber: integer("week_number").notNull(),
     completedAt: timestamp("completed_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("logs_one_per_session_per_athlete").on(t.sessionId, t.athleteId)],
+  (t) => [
+    uniqueIndex("logs_one_per_session_per_week_per_athlete").on(t.sessionId, t.athleteId, t.blockId, t.weekNumber),
+  ],
 );
 
 /* ------------------------------------------------------------------ */
@@ -324,6 +345,7 @@ export type User = typeof users.$inferSelect;
 export type Role = (typeof roleEnum.enumValues)[number];
 export type Exercise = typeof exercises.$inferSelect;
 export type TrainingPlan = typeof trainingPlans.$inferSelect;
+export type PlanBlock = typeof planBlocks.$inferSelect;
 export type PlanAssignment = typeof planAssignments.$inferSelect;
 export type Tag = typeof tags.$inferSelect;
 export type Log = typeof logs.$inferSelect;

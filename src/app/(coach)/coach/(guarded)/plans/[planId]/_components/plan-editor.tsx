@@ -4,7 +4,7 @@ import { Alert, Badge, Button, Group, Paper, Stack, Text, Title } from "@mantine
 import { Notifications, notifications } from "@mantine/notifications";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { addWeek } from "@/actions/plans";
+import { addBlock } from "@/actions/plans";
 import type { ExerciseOption, WeekItem } from "./types";
 import { WeekSection } from "./week-section";
 
@@ -25,7 +25,7 @@ export function PlanEditor({
   async function handleAddWeek() {
     setBusy(true);
     try {
-      await addWeek(planId);
+      await addBlock(planId);
     } catch (e) {
       notifications.show({ color: "red", title: "Error", message: (e as Error).message });
     } finally {
