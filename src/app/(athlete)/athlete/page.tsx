@@ -1,9 +1,11 @@
 import { Badge, Button, Card, Group, Progress, Stack, Text, Title } from "@mantine/core";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { completeSession } from "@/actions/logs";
+import { ProgressPanel } from "@/app/(athlete)/athlete/_components/progress-panel";
 import { db } from "@/db";
 import { logs, planAssignments, planBlocks, trainingPlans, trainingSessions } from "@/db/schema";
 import { logKey, planWeeks } from "@/lib/assignment";
+import { completedInLastDays, completionDateLabel, planWeekStreak, realWeekBuckets } from "@/lib/progress";
 import { requireRole } from "@/lib/session";
 
 export default async function AthleteHome() {
@@ -50,11 +52,33 @@ export default async function AthleteHome() {
 
   const completed = blockIds.length
     ? await db
-        .select({ sessionId: logs.sessionId, blockId: logs.blockId, weekNumber: logs.weekNumber })
+        .select({
+          sessionId: logs.sessionId,
+          blockId: logs.blockId,
+          weekNumber: logs.weekNumber,
+          completedAt: logs.completedAt,
+        })
         .from(logs)
         .where(and(eq(logs.athleteId, athlete.id), inArray(logs.blockId, blockIds)))
     : [];
-  const done = new Set(completed.map((c) => logKey(c.sessionId, c.blockId, c.weekNumber)));
+  const doneAt = new Map(completed.map((c) => [logKey(c.sessionId, c.blockId, c.weekNumber), c.completedAt]));
+  const isDone = (sessionId: string, blockId: string, weekNumber: number) =>
+    doneAt.has(logKey(sessionId, blockId, weekNumber));
+
+  // planWeeks over active blocks only: hidden weeks and archived blocks are not
+  // part of the active plan's current expectation, so they stay out of the totals.
+  const weeks = planWeeks(blocks).map((week) => {
+    const weekSessions = sessions.filter((session) => session.blockId === week.block.id);
+    const weekDone = weekSessions.filter((session) => isDone(session.id, week.block.id, week.weekNumber));
+    return { week, weekSessions, weekDone };
+  });
+  const totalSessions = weeks.reduce((sum, w) => sum + w.weekSessions.length, 0);
+  const completedSessions = weeks.reduce((sum, w) => sum + w.weekDone.length, 0);
+  const streak = planWeekStreak(
+    weeks.map((w) => w.weekDone.length === w.weekSessions.length),
+    weeks.map((w) => w.weekSessions.length),
+  );
+  const now = new Date();
 
   return (
     <Stack gap="lg">
@@ -67,15 +91,21 @@ export default async function AthleteHome() {
         </Title>
       </Stack>
 
+      <ProgressPanel
+        hasLogs={completed.length > 0}
+        totalSessions={totalSessions}
+        completedSessions={completedSessions}
+        last7={completedInLastDays(completed, now, 7)}
+        last30={completedInLastDays(completed, now, 30)}
+        streak={streak}
+        buckets={realWeekBuckets(completed, now, 4)}
+      />
+
       {blocks.length === 0 ? (
         <Text c="dimmed">Sin semanas.</Text>
       ) : (
-        planWeeks(blocks).map((week) => {
-          const weekSessions = sessions.filter((session) => session.blockId === week.block.id);
-          const weekDone = weekSessions.filter((session) =>
-            done.has(logKey(session.id, week.block.id, week.weekNumber)),
-          ).length;
-          const pct = weekSessions.length ? (weekDone / weekSessions.length) * 100 : 0;
+        weeks.map(({ week, weekSessions, weekDone }) => {
+          const pct = weekSessions.length ? (weekDone.length / weekSessions.length) * 100 : 0;
 
           return (
             <Stack key={`${week.block.id}:${week.weekNumber}`} gap="xs">
@@ -89,23 +119,23 @@ export default async function AthleteHome() {
                   ) : null}
                 </Stack>
                 <Badge variant="light">
-                  {weekDone}/{weekSessions.length}
+                  {weekDone.length}/{weekSessions.length}
                 </Badge>
               </Group>
               <Progress value={pct} size="sm" />
 
               {weekSessions.map((session) => {
-                const isDone = done.has(logKey(session.id, week.block.id, week.weekNumber));
+                const completedAt = doneAt.get(logKey(session.id, week.block.id, week.weekNumber));
                 return (
                   <Card key={session.id} withBorder radius="md" padding="md">
                     <Group justify="space-between" wrap="nowrap">
                       <Stack gap={0}>
                         <Text fw={500}>{session.name ?? `Sesión ${session.position}`}</Text>
                         <Text size="xs" c="dimmed">
-                          {isDone ? "Completada" : "Pendiente"}
+                          {completedAt ? `Completada · ${completionDateLabel(completedAt)}` : "Pendiente"}
                         </Text>
                       </Stack>
-                      {isDone ? (
+                      {completedAt ? (
                         <Badge color="teal">Hecha</Badge>
                       ) : (
                         <form action={completeSession.bind(null, session.id, week.block.id, week.weekNumber)}>

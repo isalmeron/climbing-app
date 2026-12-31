@@ -1,6 +1,7 @@
 import { Badge, Card, Group, Stack, Text, Title } from "@mantine/core";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { notFound } from "next/navigation";
+import { ProgressPanel } from "@/app/(athlete)/athlete/_components/progress-panel";
 import { LinkButton } from "@/components/link-button";
 import { db } from "@/db";
 import {
@@ -15,6 +16,7 @@ import {
 } from "@/db/schema";
 import { adherenceRate, expectedSessions, isWeekComplete, logKey, type PlanWeek, planWeeks } from "@/lib/assignment";
 import { displayName } from "@/lib/name";
+import { completedInLastDays, completionDateLabel, planWeekStreak, realWeekBuckets } from "@/lib/progress";
 import { requireRole } from "@/lib/session";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -99,15 +101,34 @@ export default async function AthleteDetailPage({ params }: { params: Promise<{ 
 
   const completed = blockIds.length
     ? await db
-        .select({ sessionId: logs.sessionId, blockId: logs.blockId, weekNumber: logs.weekNumber })
+        .select({
+          sessionId: logs.sessionId,
+          blockId: logs.blockId,
+          weekNumber: logs.weekNumber,
+          completedAt: logs.completedAt,
+        })
         .from(logs)
         .where(and(eq(logs.athleteId, athleteId), inArray(logs.blockId, blockIds)))
     : [];
-  const done = new Set(completed.map((log) => logKey(log.sessionId, log.blockId, log.weekNumber)));
+  const doneAt = new Map(completed.map((log) => [logKey(log.sessionId, log.blockId, log.weekNumber), log.completedAt]));
   const loggedWeeks: Record<string, number[]> = {};
   for (const log of completed) (loggedWeeks[log.blockId] ??= []).push(log.weekNumber);
   const isLogged = (session: SessionRow, week: PlanWeek<PlanBlock>) =>
-    done.has(logKey(session.id, week.block.id, week.weekNumber));
+    doneAt.has(logKey(session.id, week.block.id, week.weekNumber));
+
+  // Hidden weeks and archived blocks are not part of the active plan's current
+  // expectation, so they stay out of the panel's totals and streak.
+  const activeWeeks = planWeeks(blocks, loggedWeeks).filter((week) => !week.hidden && !week.block.archivedAt);
+  const totalSessions = activeWeeks.reduce((sum, week) => sum + expectedSessions(week, sessions).length, 0);
+  const completedSessions = activeWeeks.reduce(
+    (sum, week) => sum + expectedSessions(week, sessions).filter((session) => isLogged(session, week)).length,
+    0,
+  );
+  const streak = planWeekStreak(
+    activeWeeks.map((week) => expectedSessions(week, sessions).every((session) => isLogged(session, week))),
+    activeWeeks.map((week) => expectedSessions(week, sessions).length),
+  );
+  const now = new Date();
 
   return (
     <Stack gap="lg">
@@ -117,6 +138,16 @@ export default async function AthleteDetailPage({ params }: { params: Promise<{ 
       <Text size="sm" c="dimmed">
         Plan activo: {assignment.planName}
       </Text>
+
+      <ProgressPanel
+        hasLogs={completed.length > 0}
+        totalSessions={totalSessions}
+        completedSessions={completedSessions}
+        last7={completedInLastDays(completed, now, 7)}
+        last30={completedInLastDays(completed, now, 30)}
+        streak={streak}
+        buckets={realWeekBuckets(completed, now, 4)}
+      />
 
       {blocks.length === 0 ? (
         <Text c="dimmed">Sin semanas.</Text>
@@ -164,14 +195,18 @@ export default async function AthleteDetailPage({ params }: { params: Promise<{ 
                 ) : (
                   <Stack gap="xs">
                     {weekSessions.map((session) => {
-                      const sessionCompleted = isLogged(session, week);
+                      const completedAt = doneAt.get(logKey(session.id, week.block.id, week.weekNumber));
                       return (
                         <Group key={session.id} justify="space-between">
                           <Text size="sm" c={session.archivedAt ? "dimmed" : undefined}>
                             {session.name ?? `Sesión ${session.position}`}
                           </Text>
-                          <Badge variant="light" color={sessionCompleted ? "green" : "gray"}>
-                            {sessionCompleted ? "Completada" : session.archivedAt ? "Archivada" : "Pendiente"}
+                          <Badge variant="light" color={completedAt ? "green" : "gray"}>
+                            {completedAt
+                              ? `Completada · ${completionDateLabel(completedAt)}`
+                              : session.archivedAt
+                                ? "Archivada"
+                                : "Pendiente"}
                           </Badge>
                         </Group>
                       );

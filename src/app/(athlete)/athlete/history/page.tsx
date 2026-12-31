@@ -4,6 +4,7 @@ import { LinkButton } from "@/components/link-button";
 import { db } from "@/db";
 import { logs, type PlanBlock, planAssignments, planBlocks, trainingPlans, trainingSessions } from "@/db/schema";
 import { adherenceRate, expectedSessions, isWeekComplete, logKey, type PlanWeek, planWeeks } from "@/lib/assignment";
+import { completionDateLabel } from "@/lib/progress";
 import { requireRole } from "@/lib/session";
 
 const dateFormat = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "long", year: "numeric" });
@@ -74,15 +75,20 @@ export default async function AthleteHistoryPage() {
 
   const completed = blockIds.length
     ? await db
-        .select({ sessionId: logs.sessionId, blockId: logs.blockId, weekNumber: logs.weekNumber })
+        .select({
+          sessionId: logs.sessionId,
+          blockId: logs.blockId,
+          weekNumber: logs.weekNumber,
+          completedAt: logs.completedAt,
+        })
         .from(logs)
         .where(and(eq(logs.athleteId, athlete.id), inArray(logs.blockId, blockIds)))
     : [];
-  const done = new Set(completed.map((log) => logKey(log.sessionId, log.blockId, log.weekNumber)));
+  const doneAt = new Map(completed.map((log) => [logKey(log.sessionId, log.blockId, log.weekNumber), log.completedAt]));
   const loggedWeeks: Record<string, number[]> = {};
   for (const log of completed) (loggedWeeks[log.blockId] ??= []).push(log.weekNumber);
   const isLogged = (session: SessionRow, week: PlanWeek<PlanBlock>) =>
-    done.has(logKey(session.id, week.block.id, week.weekNumber));
+    doneAt.has(logKey(session.id, week.block.id, week.weekNumber));
 
   return (
     <Stack gap="lg">
@@ -179,14 +185,18 @@ export default async function AthleteHistoryPage() {
                       ) : (
                         <Stack gap="xs">
                           {weekSessions.map((session) => {
-                            const sessionCompleted = isLogged(session, week);
+                            const completedAt = doneAt.get(logKey(session.id, week.block.id, week.weekNumber));
                             return (
                               <Group key={session.id} justify="space-between">
                                 <Text size="sm" c={session.archivedAt ? "dimmed" : undefined}>
                                   {session.name ?? `Sesión ${session.position}`}
                                 </Text>
-                                <Badge variant="light" color={sessionCompleted ? "teal" : "gray"}>
-                                  {sessionCompleted ? "Completada" : session.archivedAt ? "Archivada" : "Pendiente"}
+                                <Badge variant="light" color={completedAt ? "teal" : "gray"}>
+                                  {completedAt
+                                    ? `Completada · ${completionDateLabel(completedAt)}`
+                                    : session.archivedAt
+                                      ? "Archivada"
+                                      : "Pendiente"}
                                 </Badge>
                               </Group>
                             );
