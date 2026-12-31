@@ -3,9 +3,12 @@
 import { Alert, Badge, Button, Group, Paper, Stack, Text, Title } from "@mantine/core";
 import { Notifications } from "@mantine/notifications";
 import { useState } from "react";
+import { reorderBlocks } from "@/actions/plans";
 import { AddBlockDrawer } from "./add-block-drawer";
 import { BlockSection } from "./block-section";
+import { DndList } from "./dnd-list";
 import type { BlockItem, ExerciseOption } from "./types";
+import { usePlanAction } from "./use-plan-action";
 
 export function PlanEditor({
   planId,
@@ -19,6 +22,7 @@ export function PlanEditor({
   exerciseOptions: ExerciseOption[];
 }) {
   const [addingBlock, setAddingBlock] = useState(false);
+  const { busy, run } = usePlanAction();
   const blockIds = blocks.map((block) => block.id);
   const totalWeeks = blocks.reduce((total, block) => total + block.repetitionCount, 0);
 
@@ -47,16 +51,23 @@ export function PlanEditor({
           </Text>
         </Paper>
       ) : (
-        blocks.map((block) => (
-          <BlockSection
-            key={block.id}
-            block={block}
-            planId={planId}
-            blockIds={blockIds}
-            archived={archived}
-            exerciseOptions={exerciseOptions}
-          />
-        ))
+        <DndList
+          ids={blockIds}
+          itemLabel={(id) => blocks.find((block) => block.id === id)?.name ?? "Bloque"}
+          onReorder={(orderedIds) => void run(() => reorderBlocks(planId, orderedIds))}
+        >
+          {blocks.map((block) => (
+            <BlockSection
+              key={block.id}
+              block={block}
+              planId={planId}
+              blockIds={blockIds}
+              archived={archived}
+              reordering={busy}
+              exerciseOptions={exerciseOptions}
+            />
+          ))}
+        </DndList>
       )}
 
       {archived ? null : (

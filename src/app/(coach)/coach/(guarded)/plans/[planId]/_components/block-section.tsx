@@ -1,11 +1,13 @@
 "use client";
 
+import { useSortable } from "@dnd-kit/sortable";
 import { ActionIcon, Badge, Button, Card, Group, Stack, Text } from "@mantine/core";
 import { useState } from "react";
-import { archiveBlock, reorderBlocks } from "@/actions/plans";
+import { archiveBlock, reorderBlocks, reorderSessions } from "@/actions/plans";
 import { AddSessionDrawer } from "./add-session-drawer";
 import { ArchiveConfirmModal } from "./archive-confirm-modal";
 import { ChangeWeeksDrawer } from "./change-weeks-drawer";
+import { DndList, sortableStyle } from "./dnd-list";
 import { moveItem } from "./reorder";
 import { SessionSection } from "./session-section";
 import type { BlockItem, ExerciseOption } from "./types";
@@ -18,6 +20,7 @@ export function BlockSection({
   planId,
   blockIds,
   archived,
+  reordering,
   exerciseOptions,
 }: {
   block: BlockItem;
@@ -25,12 +28,19 @@ export function BlockSection({
   /** Active blocks of the plan, in order. */
   blockIds: string[];
   archived: boolean;
+  /** True while the plan is persisting a block drag, so block buttons don't race it. */
+  reordering: boolean;
   exerciseOptions: ExerciseOption[];
 }) {
   const { busy, run } = usePlanAction();
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: block.id,
+    disabled: archived,
+  });
   const [addingSession, setAddingSession] = useState(false);
   const [changingWeeks, setChangingWeeks] = useState(false);
   const [confirmingArchive, setConfirmingArchive] = useState(false);
+  const disabled = busy || reordering;
 
   const index = blockIds.indexOf(block.id);
   const sessionIds = block.sessions.map((session) => session.id);
@@ -48,16 +58,31 @@ export function BlockSection({
 
   return (
     <Card
+      ref={setNodeRef}
       withBorder
       padding="md"
       radius="md"
       style={{
+        ...sortableStyle({ transform, transition, isDragging }),
         borderLeft: `4px solid var(--mantine-color-${BLOCK_COLORS[block.position % BLOCK_COLORS.length]}-filled)`,
       }}
     >
       <Stack gap="sm">
         <Group justify="space-between" gap="sm" wrap="nowrap">
           <Group gap="xs">
+            {archived ? null : (
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                size="compact-sm"
+                aria-label="Reordenar bloque"
+                style={{ cursor: isDragging ? "grabbing" : "grab", touchAction: "none" }}
+                {...attributes}
+                {...listeners}
+              >
+                ⋮⋮
+              </ActionIcon>
+            )}
             <Text fw={600} size="lg">
               {block.name ?? `Bloque ${block.position}`}
             </Text>
@@ -70,7 +95,7 @@ export function BlockSection({
           </Group>
           {archived ? null : (
             <Group gap={4} wrap="nowrap">
-              <Button variant="light" size="compact-sm" disabled={busy} onClick={() => setChangingWeeks(true)}>
+              <Button variant="light" size="compact-sm" disabled={disabled} onClick={() => setChangingWeeks(true)}>
                 Editar bloque
               </Button>
               <ActionIcon
@@ -78,7 +103,7 @@ export function BlockSection({
                 color="gray"
                 size="compact-sm"
                 aria-label="Subir bloque"
-                disabled={busy || index <= 0}
+                disabled={disabled || index <= 0}
                 onClick={() => void handleMove(-1)}
               >
                 ↑
@@ -88,7 +113,7 @@ export function BlockSection({
                 color="gray"
                 size="compact-sm"
                 aria-label="Bajar bloque"
-                disabled={busy || index < 0 || index >= blockIds.length - 1}
+                disabled={disabled || index < 0 || index >= blockIds.length - 1}
                 onClick={() => void handleMove(1)}
               >
                 ↓
@@ -97,7 +122,7 @@ export function BlockSection({
                 variant="subtle"
                 color="red"
                 size="compact-sm"
-                disabled={busy}
+                disabled={disabled}
                 onClick={() => setConfirmingArchive(true)}
               >
                 Archivar
@@ -111,23 +136,29 @@ export function BlockSection({
             Todavía no hay sesiones en este bloque.
           </Text>
         ) : (
-          <Stack gap="sm">
-            {block.sessions.map((session) => (
-              <SessionSection
-                key={session.id}
-                session={session}
-                blockId={block.id}
-                sessionIds={sessionIds}
-                archived={archived}
-                exerciseOptions={exerciseOptions}
-              />
-            ))}
-          </Stack>
+          <DndList
+            ids={sessionIds}
+            itemLabel={(id) => block.sessions.find((session) => session.id === id)?.name ?? "Sesión"}
+            onReorder={(orderedIds) => void run(() => reorderSessions(block.id, orderedIds))}
+          >
+            <Stack gap="sm">
+              {block.sessions.map((session) => (
+                <SessionSection
+                  key={session.id}
+                  session={session}
+                  blockId={block.id}
+                  sessionIds={sessionIds}
+                  archived={archived}
+                  exerciseOptions={exerciseOptions}
+                />
+              ))}
+            </Stack>
+          </DndList>
         )}
 
         {archived ? null : (
           <Group>
-            <Button variant="light" size="compact-sm" disabled={busy} onClick={() => setAddingSession(true)}>
+            <Button variant="light" size="compact-sm" disabled={disabled} onClick={() => setAddingSession(true)}>
               Añadir sesión
             </Button>
           </Group>

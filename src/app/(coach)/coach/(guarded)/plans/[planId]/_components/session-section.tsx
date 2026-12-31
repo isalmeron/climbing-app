@@ -1,10 +1,12 @@
 "use client";
 
+import { useSortable } from "@dnd-kit/sortable";
 import { ActionIcon, Button, Group, Paper, Stack, Text } from "@mantine/core";
 import { useState } from "react";
 import { archiveSession, removeSessionExercise, reorderSessions } from "@/actions/plans";
 import { AddExerciseDrawer } from "./add-exercise-drawer";
 import { ArchiveConfirmModal } from "./archive-confirm-modal";
+import { sortableStyle } from "./dnd-list";
 import { moveItem } from "./reorder";
 import type { ExerciseOption, SessionItem } from "./types";
 import { usePlanAction } from "./use-plan-action";
@@ -24,6 +26,10 @@ export function SessionSection({
   exerciseOptions: ExerciseOption[];
 }) {
   const { busy, run } = usePlanAction();
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: session.id,
+    disabled: archived,
+  });
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [addingExercise, setAddingExercise] = useState(false);
   const [confirmingArchive, setConfirmingArchive] = useState(false);
@@ -51,10 +57,25 @@ export function SessionSection({
   }
 
   return (
-    <Paper withBorder p="sm" radius="md">
+    <Paper ref={setNodeRef} withBorder p="sm" radius="md" style={sortableStyle({ transform, transition, isDragging })}>
       <Stack gap="xs">
         <Group justify="space-between" gap="xs" wrap="nowrap">
-          <Text fw={500}>{session.name ?? `Sesión ${session.position}`}</Text>
+          <Group gap="xs" wrap="nowrap">
+            {archived ? null : (
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                size="compact-sm"
+                aria-label="Reordenar sesión"
+                style={{ cursor: isDragging ? "grabbing" : "grab", touchAction: "none" }}
+                {...attributes}
+                {...listeners}
+              >
+                ⋮⋮
+              </ActionIcon>
+            )}
+            <Text fw={500}>{session.name ?? `Sesión ${session.position}`}</Text>
+          </Group>
           {archived ? null : (
             <Group gap={4} wrap="nowrap">
               <ActionIcon
