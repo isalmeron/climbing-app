@@ -1,153 +1,151 @@
 "use client";
 
-import { Button, Group, NumberInput, Paper, Select, Stack, Text, TextInput, Title } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
+import { ActionIcon, Button, Group, Paper, Stack, Text } from "@mantine/core";
 import { useState } from "react";
-import { addExerciseToSession, removeSessionExercise } from "@/actions/plans";
+import { archiveSession, removeSessionExercise, reorderSessions } from "@/actions/plans";
+import { AddExerciseDrawer } from "./add-exercise-drawer";
+import { ArchiveConfirmModal } from "./archive-confirm-modal";
+import { moveItem } from "./reorder";
 import type { ExerciseOption, SessionItem } from "./types";
-
-const DEFAULT_REPS = 10;
-const DEFAULT_SETS = 3;
+import { usePlanAction } from "./use-plan-action";
 
 export function SessionSection({
   session,
+  blockId,
+  sessionIds,
   archived,
   exerciseOptions,
-  onRefresh,
 }: {
   session: SessionItem;
+  blockId: string;
+  /** Active sessions of the block, in order. */
+  sessionIds: string[];
   archived: boolean;
   exerciseOptions: ExerciseOption[];
-  onRefresh: () => void;
 }) {
-  const [exerciseId, setExerciseId] = useState<string | null>(null);
-  const [reps, setReps] = useState<string | number>(DEFAULT_REPS);
-  const [sets, setSets] = useState<string | number>(DEFAULT_SETS);
-  const [notes, setNotes] = useState("");
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = usePlanAction();
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [addingExercise, setAddingExercise] = useState(false);
+  const [confirmingArchive, setConfirmingArchive] = useState(false);
 
-  const canAdd = exerciseId !== null && typeof reps === "number" && reps >= 1 && typeof sets === "number" && sets >= 1;
+  const index = sessionIds.indexOf(session.id);
 
-  async function handleAddExercise() {
-    if (!canAdd || typeof reps !== "number" || typeof sets !== "number") return;
-    setBusy(true);
-    try {
-      await addExerciseToSession({
-        sessionId: session.id,
-        exerciseId,
-        reps,
-        sets,
-        notes: notes.trim() || undefined,
-      });
-      setExerciseId(null);
-      setNotes("");
-      setReps(DEFAULT_REPS);
-      setSets(DEFAULT_SETS);
-      onRefresh();
-    } catch (e) {
-      notifications.show({ color: "red", title: "Error", message: (e as Error).message });
-    } finally {
-      setBusy(false);
-    }
+  async function handleMove(offset: -1 | 1) {
+    await run(() => reorderSessions(blockId, moveItem(sessionIds, index, offset)));
   }
 
   async function handleRemove(id: string) {
     setRemovingId(id);
-    try {
-      await removeSessionExercise(id);
-      onRefresh();
-    } catch (e) {
-      notifications.show({ color: "red", title: "Error", message: (e as Error).message });
-    } finally {
-      setRemovingId(null);
-    }
+    await run(
+      () => removeSessionExercise(id),
+      () => setRemovingId(null),
+    );
+    setRemovingId(null);
+  }
+
+  async function handleArchive() {
+    await run(
+      () => archiveSession(session.id),
+      () => setConfirmingArchive(false),
+    );
   }
 
   return (
-    <Paper withBorder p="md" radius="md">
-      <Stack gap="sm">
-        <Title order={3} size="h4">
-          {session.name ?? `Sesión ${session.position}`}
-        </Title>
+    <Paper withBorder p="sm" radius="md">
+      <Stack gap="xs">
+        <Group justify="space-between" gap="xs" wrap="nowrap">
+          <Text fw={500}>{session.name ?? `Sesión ${session.position}`}</Text>
+          {archived ? null : (
+            <Group gap={4} wrap="nowrap">
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                size="compact-sm"
+                aria-label="Subir sesión"
+                disabled={busy || index <= 0}
+                onClick={() => void handleMove(-1)}
+              >
+                ↑
+              </ActionIcon>
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                size="compact-sm"
+                aria-label="Bajar sesión"
+                disabled={busy || index < 0 || index >= sessionIds.length - 1}
+                onClick={() => void handleMove(1)}
+              >
+                ↓
+              </ActionIcon>
+              <Button
+                variant="subtle"
+                color="red"
+                size="compact-sm"
+                disabled={busy}
+                onClick={() => setConfirmingArchive(true)}
+              >
+                Archivar
+              </Button>
+            </Group>
+          )}
+        </Group>
 
         {session.exercises.length === 0 ? (
-          <Text c="dimmed">Todavía no hay ejercicios en esta sesión.</Text>
+          <Text size="sm" c="dimmed">
+            Todavía no hay ejercicios en esta sesión.
+          </Text>
         ) : (
-          <Stack gap="xs">
+          <Stack gap={4}>
             {session.exercises.map((item) => (
               <Group key={item.id} justify="space-between" gap="sm" wrap="nowrap">
-                <Stack gap={2}>
-                  <Text fw={500}>{item.exerciseName}</Text>
+                <Group gap="xs" wrap="nowrap">
+                  <Text size="sm" fw={500}>
+                    {item.exerciseName}
+                  </Text>
                   <Text size="sm" c="dimmed">
-                    {item.reps ?? "—"} reps × {item.sets ?? "—"} series
+                    {item.sets ?? "—"} series × {item.reps ?? "—"} reps
                     {item.notes ? ` · ${item.notes}` : ""}
                   </Text>
-                </Stack>
-                {!archived ? (
+                </Group>
+                {archived ? null : (
                   <Button
                     variant="light"
                     color="red"
-                    size="xs"
+                    size="compact-xs"
                     loading={removingId === item.id}
-                    disabled={removingId !== null}
+                    disabled={removingId !== null || busy}
                     onClick={() => void handleRemove(item.id)}
                   >
                     Quitar
                   </Button>
-                ) : null}
+                )}
               </Group>
             ))}
           </Stack>
         )}
 
-        {!archived ? (
-          <Stack gap="sm">
-            <Select
-              label="Ejercicio"
-              placeholder="Selecciona un ejercicio del catálogo"
-              data={exerciseOptions.map((option) => ({ value: option.id, label: option.name }))}
-              value={exerciseId}
-              onChange={setExerciseId}
-              searchable
-              disabled={busy}
-            />
-            <Group gap="sm" align="flex-end">
-              <NumberInput
-                label="Series"
-                min={1}
-                max={50}
-                value={sets}
-                onChange={(value) => setSets(value as string | number)}
-                w={110}
-                disabled={busy}
-              />
-              <NumberInput
-                label="Repeticiones"
-                min={1}
-                max={100}
-                value={reps}
-                onChange={(value) => setReps(value as string | number)}
-                w={130}
-                disabled={busy}
-              />
-              <TextInput
-                label="Notas"
-                placeholder="Opcional"
-                value={notes}
-                onChange={(e) => setNotes(e.currentTarget.value)}
-                style={{ flex: 1 }}
-                disabled={busy}
-              />
-            </Group>
-            <Group>
-              <Button size="sm" loading={busy} disabled={busy || !canAdd} onClick={() => void handleAddExercise()}>
-                Añadir ejercicio
-              </Button>
-            </Group>
-          </Stack>
-        ) : null}
+        {archived ? null : (
+          <Group>
+            <Button variant="light" size="compact-sm" disabled={busy} onClick={() => setAddingExercise(true)}>
+              Añadir ejercicio
+            </Button>
+          </Group>
+        )}
       </Stack>
+
+      <AddExerciseDrawer
+        sessionId={session.id}
+        exerciseOptions={exerciseOptions}
+        opened={addingExercise}
+        onClose={() => setAddingExercise(false)}
+      />
+      <ArchiveConfirmModal
+        title={`Archivar ${session.name ?? `sesión ${session.position}`}`}
+        opened={confirmingArchive}
+        loading={busy}
+        onClose={() => setConfirmingArchive(false)}
+        onConfirm={() => void handleArchive()}
+      />
     </Paper>
   );
 }

@@ -65,14 +65,23 @@ export async function deletePlan(planId: string): Promise<void> {
   revalidatePath("/coach/plans");
 }
 
-export async function addBlock(planId: string, repetitionCount = 4): Promise<void> {
+export async function addBlock(planId: string, repetitionCount = 4, name?: string | null): Promise<void> {
   const plan = await requireManagedPlan(planId);
   const count = parseRepetitionCount(repetitionCount);
+  const blockName = z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .nullable()
+    .parse(name ?? null);
   const blocks = await db
     .select()
     .from(planBlocks)
     .where(and(eq(planBlocks.planId, plan.id), isNull(planBlocks.archivedAt)));
-  await db.insert(planBlocks).values({ planId: plan.id, position: blocks.length + 1, repetitionCount: count });
+  await db
+    .insert(planBlocks)
+    .values({ planId: plan.id, position: blocks.length + 1, repetitionCount: count, name: blockName });
   revalidatePlan(plan.id);
 }
 
@@ -99,6 +108,20 @@ export async function updateBlockRepetitionCount(
 }
 
 /** Archived blocks keep their logs; they cannot be restored (ADR 0006). */
+/** The name is optional; trimmed and limited so list headers stay readable. */
+export async function updateBlockName(blockId: string, name: string | null): Promise<void> {
+  const block = await requireActiveBlock(blockId);
+  const parsed = z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .nullable()
+    .parse(name ?? null);
+  await db.update(planBlocks).set({ name: parsed }).where(eq(planBlocks.id, block.id));
+  revalidatePlan(block.planId);
+}
+
 export async function archiveBlock(blockId: string): Promise<void> {
   const block = await requireActiveBlock(blockId);
   await db.transaction(async (tx) => {

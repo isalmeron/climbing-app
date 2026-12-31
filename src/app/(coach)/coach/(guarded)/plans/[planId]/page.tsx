@@ -4,9 +4,10 @@ import { notFound } from "next/navigation";
 import { LinkButton } from "@/components/link-button";
 import { db } from "@/db";
 import { exercises, planBlocks, sessionExercises, trainingPlans, trainingSessions } from "@/db/schema";
+import { blockWeekRange } from "@/lib/assignment";
 import { requireRole } from "@/lib/session";
 import { PlanEditor } from "./_components/plan-editor";
-import type { SessionItem, WeekItem } from "./_components/types";
+import type { BlockItem, SessionItem } from "./_components/types";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -18,13 +19,13 @@ export default async function PlanEditorPage({ params }: { params: Promise<{ pla
   const [plan] = await db.select().from(trainingPlans).where(eq(trainingPlans.id, planId));
   if (!plan || plan.coachId !== coach.id) notFound();
 
-  const weeks = await db
+  const blocks = await db
     .select()
     .from(planBlocks)
     .where(and(eq(planBlocks.planId, planId), isNull(planBlocks.archivedAt)))
     .orderBy(asc(planBlocks.position));
 
-  const blockIds = weeks.map((week) => week.id);
+  const blockIds = blocks.map((block) => block.id);
   const sessions = blockIds.length
     ? await db
         .select({
@@ -62,9 +63,10 @@ export default async function PlanEditorPage({ params }: { params: Promise<{ pla
     .where(eq(exercises.status, "accepted"))
     .orderBy(asc(exercises.name));
 
-  const weekItems: WeekItem[] = weeks.map((week) => {
-    const weekSessions: SessionItem[] = sessions
-      .filter((session) => session.blockId === week.id)
+  const blockItems: BlockItem[] = blocks.map((block, index) => {
+    const [weekStart, weekEnd] = blockWeekRange(blocks, index);
+    const blockSessions: SessionItem[] = sessions
+      .filter((session) => session.blockId === block.id)
       .map((session) => ({
         id: session.id,
         position: session.position,
@@ -79,7 +81,15 @@ export default async function PlanEditorPage({ params }: { params: Promise<{ pla
             notes: item.notes,
           })),
       }));
-    return { id: week.id, position: week.position, name: week.name, sessions: weekSessions };
+    return {
+      id: block.id,
+      position: block.position,
+      name: block.name,
+      repetitionCount: block.repetitionCount,
+      weekStart,
+      weekEnd,
+      sessions: blockSessions,
+    };
   });
 
   return (
@@ -101,7 +111,7 @@ export default async function PlanEditorPage({ params }: { params: Promise<{ pla
         </Stack>
       </Paper>
 
-      <PlanEditor planId={plan.id} archived={plan.archivedAt !== null} weeks={weekItems} exerciseOptions={catalog} />
+      <PlanEditor planId={plan.id} archived={plan.archivedAt !== null} blocks={blockItems} exerciseOptions={catalog} />
     </Stack>
   );
 }
