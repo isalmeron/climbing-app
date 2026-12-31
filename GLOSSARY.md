@@ -52,17 +52,24 @@ _Avoid_: Enrollment, invite (reserved for signup links), share
 A single planned or completed unit of training. A session contains one or more
 exercises. The athlete opens a session and marks it complete — completion is the
 only recorded state (an "in progress" state may come later to track session
-time). Sessions in a plan form an ordered sequence within weeks. A _planned
-session_ is what the plan prescribes; a _logged session_ is one the athlete
-marked complete.
+time). Sessions in a plan form an ordered sequence within blocks.
 _Avoid_: Workout, training day, practice
 
+**Block**:
+A group of sessions within a plan that repeats for a set number of consecutive
+weeks (the repetition count, 4 by default). The coach defines the sessions once;
+the athlete sees one week per repetition. All weeks of a block are the same: a
+week that differs belongs in a different block. Blocks are ordered within the
+plan. A block can be archived; its logs stay (ADR 0006).
+_Avoid_: Week group, cycle, phase
+
 **Week**:
-A group of sessions within a plan. Organizational, not calendar-bound: a week is
-complete when its sessions are done, not when a date passes. Completing all
-sessions of each week is the athlete's responsibility; the coach reviews
-adherence per week.
-_Avoid_: Block (a former, heavier concept: a multi-week training phase)
+One repetition of a block. Organizational, not calendar-bound: a week is
+complete when the sessions of its block are done, not when a date passes.
+Completing all sessions of each week is the athlete's responsibility; the coach
+reviews adherence per week. A week is identified by its block and its position
+inside that block.
+_Avoid_: Block as a synonym for week
 
 **Exercise**:
 A specific movement or drill with a fixed description and, optionally, a
@@ -110,8 +117,9 @@ later addition (see ADR 0002).
 _Avoid_: Diary, journal, history, workout log
 
 **Completion**:
-The act of marking a planned session as done by creating its log. One log per
-planned session; a session is either completed or not.
+The act of marking a planned session as done for one week by creating its log.
+One log per planned session, per week; in a week a session is either completed
+or not.
 _Avoid_: Check-in, attendance
 
 **History**:

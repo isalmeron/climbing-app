@@ -13,10 +13,14 @@ export type SessionItem = {
   exercises: SessionExerciseItem[];
 };
 
-export type WeekItem = {
+export type BlockItem = {
   id: string;
   position: number;
   name: string | null;
+  repetitionCount: number;
+  /** 1-based global week range of the block within the plan. */
+  weekStart: number;
+  weekEnd: number;
   sessions: SessionItem[];
 };
 
