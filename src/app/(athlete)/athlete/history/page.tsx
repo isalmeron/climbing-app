@@ -2,11 +2,19 @@ import { Badge, Card, Divider, Group, Progress, Stack, Text, Title } from "@mant
 import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { LinkButton } from "@/components/link-button";
 import { db } from "@/db";
-import { logs, planAssignments, planBlocks, trainingPlans, trainingSessions } from "@/db/schema";
-import { adherenceRate, isWeekComplete } from "@/lib/assignment";
+import { logs, type PlanBlock, planAssignments, planBlocks, trainingPlans, trainingSessions } from "@/db/schema";
+import { adherenceRate, expectedSessions, isWeekComplete, logKey, type PlanWeek, planWeeks } from "@/lib/assignment";
 import { requireRole } from "@/lib/session";
 
 const dateFormat = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "long", year: "numeric" });
+
+type SessionRow = {
+  id: string;
+  blockId: string;
+  position: number;
+  name: string | null;
+  archivedAt: Date | null;
+};
 
 export default async function AthleteHistoryPage() {
   const athlete = await requireRole("athlete");
@@ -43,37 +51,38 @@ export default async function AthleteHistoryPage() {
   }
 
   const planIds = assignments.map((assignment) => assignment.planId);
-  const weeks = await db
+  const blocks = await db
     .select()
     .from(planBlocks)
     .where(inArray(planBlocks.planId, planIds))
     .orderBy(asc(planBlocks.position));
 
-  const blockIds = weeks.map((week) => week.id);
-  const sessions = blockIds.length
+  const blockIds = blocks.map((block) => block.id);
+  const sessions: SessionRow[] = blockIds.length
     ? await db
         .select({
           id: trainingSessions.id,
           blockId: trainingSessions.blockId,
           position: trainingSessions.position,
           name: trainingSessions.name,
+          archivedAt: trainingSessions.archivedAt,
         })
         .from(trainingSessions)
         .where(inArray(trainingSessions.blockId, blockIds))
         .orderBy(asc(trainingSessions.position))
     : [];
 
-  const sessionIds = sessions.map((session) => session.id);
-  const completedSessionIds = new Set(
-    sessionIds.length
-      ? (
-          await db
-            .select({ sessionId: logs.sessionId })
-            .from(logs)
-            .where(and(eq(logs.athleteId, athlete.id), inArray(logs.sessionId, sessionIds)))
-        ).map((log) => log.sessionId)
-      : [],
-  );
+  const completed = blockIds.length
+    ? await db
+        .select({ sessionId: logs.sessionId, blockId: logs.blockId, weekNumber: logs.weekNumber })
+        .from(logs)
+        .where(and(eq(logs.athleteId, athlete.id), inArray(logs.blockId, blockIds)))
+    : [];
+  const done = new Set(completed.map((log) => logKey(log.sessionId, log.blockId, log.weekNumber)));
+  const loggedWeeks: Record<string, number[]> = {};
+  for (const log of completed) (loggedWeeks[log.blockId] ??= []).push(log.weekNumber);
+  const isLogged = (session: SessionRow, week: PlanWeek<PlanBlock>) =>
+    done.has(logKey(session.id, week.block.id, week.weekNumber));
 
   return (
     <Stack gap="lg">
@@ -87,18 +96,27 @@ export default async function AthleteHistoryPage() {
       </Stack>
 
       {assignments.map((assignment) => {
-        const planBlocksOfPlan = weeks.filter((week) => week.planId === assignment.planId);
-        const planSessions = sessions.filter((session) => planBlocksOfPlan.some((week) => week.id === session.blockId));
-        const totalSessions = planSessions.length;
-        const completedSessions = planSessions.filter((session) => completedSessionIds.has(session.id)).length;
-        const overallRate = adherenceRate(totalSessions, completedSessions);
+        const planBlocksOfPlan = blocks.filter((block) => block.planId === assignment.planId);
+        const blockIdsOfPlan = new Set(planBlocksOfPlan.map((block) => block.id));
+        const planSessions = sessions.filter((session) => blockIdsOfPlan.has(session.blockId));
+        const weeks = planWeeks(planBlocksOfPlan, loggedWeeks);
+        const totals = weeks.reduce(
+          (acc, week) => {
+            const expected = expectedSessions(week, planSessions);
+            acc.total += expected.length;
+            acc.completed += expected.filter((session) => isLogged(session, week)).length;
+            return acc;
+          },
+          { total: 0, completed: 0 },
+        );
+        const overallRate = adherenceRate(totals.total, totals.completed);
 
         return (
           <Card key={assignment.planId} withBorder radius="md" padding="md">
             <Stack gap="sm">
               <Group justify="space-between">
                 <Text fw={600}>{assignment.planName}</Text>
-                <Badge variant="light" color={isWeekComplete(totalSessions, completedSessions) ? "green" : "orange"}>
+                <Badge variant="light" color={isWeekComplete(totals.total, totals.completed) ? "green" : "orange"}>
                   {overallRate}% de adherencia
                 </Badge>
               </Group>
@@ -108,25 +126,42 @@ export default async function AthleteHistoryPage() {
               </Text>
               <Progress value={overallRate} size="sm" />
 
-              {planBlocksOfPlan.length === 0 ? (
+              {weeks.length === 0 ? (
                 <Text size="sm" c="dimmed">
                   Sin semanas.
                 </Text>
               ) : (
-                planBlocksOfPlan.map((week, index) => {
-                  const weekSessions = sessions.filter((session) => session.blockId === week.id);
-                  const completed = weekSessions.filter((session) => completedSessionIds.has(session.id)).length;
-                  const rate = adherenceRate(weekSessions.length, completed);
-                  const complete = isWeekComplete(weekSessions.length, completed);
+                weeks.map((week, index) => {
+                  const weekSessions = planSessions.filter((session) => session.blockId === week.block.id);
+                  const expected = expectedSessions(week, weekSessions);
+                  const completedInWeek = expected.filter((session) => isLogged(session, week)).length;
+                  const rate = adherenceRate(expected.length, completedInWeek);
+                  const complete = isWeekComplete(expected.length, completedInWeek);
 
                   return (
-                    <Stack key={week.id} gap="xs">
+                    <Stack
+                      key={`${week.block.id}:${week.weekNumber}`}
+                      gap="xs"
+                      opacity={week.block.archivedAt || week.hidden ? 0.6 : 1}
+                    >
                       {index > 0 ? <Divider /> : null}
                       <Group justify="space-between">
-                        <Text fw={500} size="sm">
-                          {week.name ?? `Semana ${week.position}`}
-                        </Text>
+                        <Stack gap={0}>
+                          <Text fw={500} size="sm">
+                            Semana {week.globalWeek ?? week.weekNumber}
+                          </Text>
+                          {week.block.name ? (
+                            <Text size="xs" c="dimmed">
+                              {week.block.name}
+                            </Text>
+                          ) : null}
+                        </Stack>
                         <Group gap="xs">
+                          {week.block.archivedAt || week.hidden ? (
+                            <Badge variant="light" color="gray">
+                              Archivado
+                            </Badge>
+                          ) : null}
                           {complete ? (
                             <Badge variant="light" color="green">
                               Semana completa
@@ -139,17 +174,19 @@ export default async function AthleteHistoryPage() {
                       </Group>
                       {weekSessions.length === 0 ? (
                         <Text size="sm" c="dimmed">
-                          Sin sesiones
+                          Sin sesiones.
                         </Text>
                       ) : (
                         <Stack gap="xs">
                           {weekSessions.map((session) => {
-                            const sessionCompleted = completedSessionIds.has(session.id);
+                            const sessionCompleted = isLogged(session, week);
                             return (
                               <Group key={session.id} justify="space-between">
-                                <Text size="sm">{session.name ?? `Sesión ${session.position}`}</Text>
+                                <Text size="sm" c={session.archivedAt ? "dimmed" : undefined}>
+                                  {session.name ?? `Sesión ${session.position}`}
+                                </Text>
                                 <Badge variant="light" color={sessionCompleted ? "teal" : "gray"}>
-                                  {sessionCompleted ? "Completada" : "Pendiente"}
+                                  {sessionCompleted ? "Completada" : session.archivedAt ? "Archivada" : "Pendiente"}
                                 </Badge>
                               </Group>
                             );

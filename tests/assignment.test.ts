@@ -3,9 +3,12 @@ import {
   adherenceRate,
   assignmentsToArchive,
   blockWeekRange,
+  expectedSessions,
   isActiveWeek,
   isWeekComplete,
+  logKey,
   planDurationWeeks,
+  planWeeks,
   weeksHiddenByShrink,
 } from "@/lib/assignment";
 
@@ -79,5 +82,81 @@ describe("blocks and weeks", () => {
 
   it("gives an empty range for a missing block", () => {
     expect(blockWeekRange([{ repetitionCount: 4 }], 1)).toEqual([5, 4]);
+  });
+
+  it("lists one week per repetition, numbered across the plan", () => {
+    const blocks = [
+      { id: "b1", position: 1, repetitionCount: 2, archivedAt: null },
+      { id: "b2", position: 2, repetitionCount: 1, archivedAt: null },
+    ];
+    expect(planWeeks(blocks).map((w) => [w.block.id, w.weekNumber, w.globalWeek])).toEqual([
+      ["b1", 1, 1],
+      ["b1", 2, 2],
+      ["b2", 1, 3],
+    ]);
+  });
+
+  it("places archived blocks after the active ones even when they share a position", () => {
+    const blocks = [
+      { id: "old", position: 1, repetitionCount: 4, archivedAt: new Date("2024-01-01") },
+      { id: "new", position: 1, repetitionCount: 2, archivedAt: null },
+    ];
+    const weeks = planWeeks(blocks);
+    expect(weeks.slice(0, 2).map((w) => w.block.id)).toEqual(["new", "new"]);
+    expect(weeks.slice(2).map((w) => [w.block.id, w.weekNumber, w.globalWeek])).toEqual([
+      ["old", 1, 3],
+      ["old", 2, 4],
+      ["old", 3, 5],
+      ["old", 4, 6],
+    ]);
+  });
+
+  it("appends logged weeks that a shrink took out of a block", () => {
+    const blocks = [{ id: "b1", position: 1, repetitionCount: 2, archivedAt: null }];
+    const weeks = planWeeks(blocks, { b1: [1, 3, 4] });
+    expect(weeks.map((w) => [w.weekNumber, w.globalWeek, w.hidden])).toEqual([
+      [1, 1, false],
+      [2, 2, false],
+      [3, null, true],
+      [4, null, true],
+    ]);
+  });
+
+  it("returns no weeks for a plan without blocks", () => {
+    expect(planWeeks([])).toEqual([]);
+  });
+
+  it("keys a completion by session, block and week", () => {
+    expect(logKey("s1", "b1", 2)).toBe("s1:b1:2");
+    expect(logKey("s1", "b1", 2)).not.toBe(logKey("s1", "b1", 3));
+  });
+
+  it("expects only active sessions of an active block", () => {
+    const week = {
+      block: { id: "b1", repetitionCount: 4, archivedAt: null },
+      weekNumber: 1,
+      globalWeek: 1,
+      hidden: false,
+    };
+    const sessions = [
+      { id: "s1", blockId: "b1", archivedAt: null },
+      { id: "s2", blockId: "b1", archivedAt: new Date() },
+      { id: "s3", blockId: "b2", archivedAt: null },
+    ];
+    expect(expectedSessions(week, sessions).map((s) => s.id)).toEqual(["s1"]);
+  });
+
+  it("expects every session of an archived block", () => {
+    const week = {
+      block: { id: "b1", repetitionCount: 4, archivedAt: new Date() },
+      weekNumber: 1,
+      globalWeek: 1,
+      hidden: false,
+    };
+    const sessions = [
+      { id: "s1", blockId: "b1", archivedAt: null },
+      { id: "s2", blockId: "b1", archivedAt: new Date() },
+    ];
+    expect(expectedSessions(week, sessions).map((s) => s.id)).toEqual(["s1", "s2"]);
   });
 });
